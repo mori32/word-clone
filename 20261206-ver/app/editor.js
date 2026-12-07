@@ -2,6 +2,8 @@ import { readClipboardHtml, writeClipboardHtml } from "./clipboard.js";
 import { paintRow, ROW } from "./measure.js";
 import { caretAt, collapsed, createTextSession } from "./text-edit.js";
 
+const graphemes = new Intl.Segmenter("ja", { granularity: "grapheme" });
+
 function textPoint(row, offset) {
   const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
   let node;
@@ -10,6 +12,37 @@ function textPoint(row, offset) {
     offset -= node.length;
   }
   return [row, row.childNodes.length];
+}
+
+function caretX(row, offset, range) {
+  const [node, local] = textPoint(row, offset);
+  if (node.parentElement?.classList.contains("doc-picture-marker")) {
+    const picture = node.parentElement.parentElement.getBoundingClientRect();
+    return local ? picture.right : picture.left;
+  }
+  range.setStart(node, local);
+  range.collapse(true);
+  const caret = range.getClientRects()[0];
+  if (caret) return caret.left;
+  const { left, right } = row.getBoundingClientRect();
+  const start = left + (parseFloat(row.style.paddingLeft) || 0);
+  if (row.style.textAlign === "center") return (start + right) / 2;
+  return row.style.textAlign === "right" ? right : start;
+}
+
+function nearestCaretOffset(row, x) {
+  const text = row.textContent;
+  const range = document.createRange();
+  let closest = text.length;
+  let distance = Math.abs(caretX(row, closest, range) - x);
+  for (const { index } of graphemes.segment(text)) {
+    const next = Math.abs(caretX(row, index, range) - x);
+    if (next < distance) {
+      closest = index;
+      distance = next;
+    }
+  }
+  return closest;
 }
 
 function selectText(row, start, end = start) {
@@ -35,7 +68,7 @@ function spliceSpans(spans, start, end, text) {
   return [...before, ...after];
 }
 
-export function createBodyEditor(container, { onEdit, onIdle, onReveal, onControls }) {
+export function createBodyEditor(container, { onEdit, onIdle, onReveal, onAdjacentPage, onControls }) {
   const rows = new WeakMap();
   let display = new WeakMap();
   let session;
@@ -46,6 +79,7 @@ export function createBodyEditor(container, { onEdit, onIdle, onReveal, onContro
   let transient;
   let composition;
   let selection;
+  let preferredCaretX;
   let modelSelection = false;
   let drag;
   let searchMatch;
@@ -205,6 +239,7 @@ export function createBodyEditor(container, { onEdit, onIdle, onReveal, onContro
       restore(row, state, start, end);
       return;
     }
+    preferredCaretX = undefined;
     const delta = text.length - (end - start);
     for (let index = state.item.index + 1; index < state.blockItems.length; index += 1) {
       const next = state.blockItems[index];
@@ -240,6 +275,7 @@ export function createBodyEditor(container, { onEdit, onIdle, onReveal, onContro
 
   function update(next, needsRemapping, change) {
     if (!next) return false;
+    preferredCaretX = undefined;
     selection = next;
     modelSelection = true;
     if (needsRemapping) {
@@ -282,6 +318,7 @@ export function createBodyEditor(container, { onEdit, onIdle, onReveal, onContro
     const state = writable(row) && rows.get(row);
     const chosen = state && captureSelection();
     if (!state || !chosen) return;
+    preferredCaretX = undefined;
     composition = { row, state, chosen, local: nativeRange() };
     refreshHighlight();
     notify();
@@ -357,12 +394,19 @@ export function createBodyEditor(container, { onEdit, onIdle, onReveal, onContro
     return candidate;
   }
 
-  function restoreSelection(chosen, { focus = true } = {}) {
+  function locateInRow(row, point) {
+    const state = rows.get(row);
+    if (!state || !row.isConnected || state.blockId !== point.blockId) return;
+    const offset = point.offset - state.start;
+    if (offset >= 0 && offset <= row.textContent.length) return { row, offset };
+  }
+
+  function restoreSelection(chosen, { focus = true, focusRow } = {}) {
     if (!chosen || !session?.range(chosen)) return;
     selection = chosen;
-    const end = focus && locate(chosen.focus);
+    const end = focus && (locateInRow(focusRow, chosen.focus) ?? locate(chosen.focus));
     if (end && writable(end.row)) {
-      const start = locate(chosen.anchor);
+      const start = focusRow ? locateInRow(end.row, chosen.anchor) : locate(chosen.anchor);
       if (start?.row === end.row) {
         modelSelection = false;
         selectText(end.row, start.offset, end.offset);
@@ -389,10 +433,39 @@ export function createBodyEditor(container, { onEdit, onIdle, onReveal, onContro
     }
   }
 
+  function moveVertically(row, chosen, direction, extend) {
+    const source = locateInRow(row, chosen.focus) ?? locate(chosen.focus);
+    if (!source) return;
+    preferredCaretX ??= caretX(source.row, source.offset, document.createRange()) + window.scrollX;
+    const adjacent = direction < 0 ? "previousElementSibling" : "nextElementSibling";
+    let target = source.row[adjacent];
+    while (target && !rows.has(target)) target = target[adjacent];
+    if (!target) {
+      const page = source.row.closest(".printed-page");
+      const body = page && onAdjacentPage(Number(page.dataset.pageNumber) - 1, direction)?.querySelector(".printed-body");
+      target = direction < 0 ? body?.lastElementChild : body?.firstElementChild;
+      while (target && !rows.has(target)) target = target[adjacent];
+    }
+    if (!target || !writable(target)) return;
+    const state = rows.get(target);
+    const offset = nearestCaretOffset(target, preferredCaretX - window.scrollX);
+    const focus = { blockId: state.blockId, offset: state.start + offset };
+    // A wrapped line's end can share its document offset with the next line's start.
+    restoreSelection({ anchor: extend ? chosen.anchor : focus, focus }, { focusRow: target });
+
+    const box = target.getBoundingClientRect();
+    const top = document.querySelector("header").getBoundingClientRect().bottom;
+    if (box.top < top) window.scrollBy(0, box.top - top);
+    else if (box.bottom > window.innerHeight) window.scrollBy(0, box.bottom - window.innerHeight);
+  }
+
   document.addEventListener("selectionchange", () => {
     if (!writable() || composition || modelSelection) return;
     const next = nativeRange();
     if (next && session.range(next)) {
+      if (selection?.focus.blockId !== next.focus.blockId || selection.focus.offset !== next.focus.offset) {
+        preferredCaretX = undefined;
+      }
       selection = next;
       refreshHighlight();
       notify();
@@ -406,6 +479,7 @@ export function createBodyEditor(container, { onEdit, onIdle, onReveal, onContro
 
   container.addEventListener("pointerdown", (event) => {
     if (event.button !== 0) return;
+    preferredCaretX = undefined;
     const picture = event.target.closest("[data-picture-id]");
     const owner = picture?.closest(".doc-row");
     if (picture && rows.has(owner) && writable(owner)) {
@@ -489,6 +563,8 @@ export function createBodyEditor(container, { onEdit, onIdle, onReveal, onContro
         !enabled || locked || composition || event.isComposing) return;
     const shortcut = (event.ctrlKey || event.metaKey) && !event.altKey;
     const key = event.key.toLowerCase();
+    const vertical = (key === "arrowup" || key === "arrowdown") && !event.altKey && !event.ctrlKey && !event.metaKey;
+    if (!vertical && !["shift", "control", "alt", "meta"].includes(key)) preferredCaretX = undefined;
     if (shortcut && ["z", "y", "b", "i"].includes(key)) {
       event.preventDefault();
       perform(key === "b" ? "bold" : key === "i" ? "italic" : key === "y" || event.shiftKey ? "redo" : "undo");
@@ -505,7 +581,10 @@ export function createBodyEditor(container, { onEdit, onIdle, onReveal, onContro
     }
     if (!chosen) return;
     const state = rows.get(row);
-    if (modelSelection && !collapsed(chosen) && (key === "delete" || key === "backspace")) {
+    if (vertical) {
+      event.preventDefault();
+      moveVertically(row, chosen, key === "arrowup" ? -1 : 1, event.shiftKey);
+    } else if (modelSelection && !collapsed(chosen) && (key === "delete" || key === "backspace")) {
       event.preventDefault();
       replaceSelection(chosen, "", row, state);
     } else if (event.shiftKey && (key === "home" || key === "end")) {
@@ -566,6 +645,7 @@ export function createBodyEditor(container, { onEdit, onIdle, onReveal, onContro
   return {
     open(document) {
       composition = drag = selection = transient = searchMatch = tableTarget = pictureTarget = pictureDrag = undefined;
+      preferredCaretX = undefined;
       modelSelection = enabled = locked = remapping = false;
       display = new WeakMap();
       model = document;

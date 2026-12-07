@@ -59,6 +59,13 @@ export function createPreview(worker, container, status, { onControls, onDocumen
     onEdit: (change) => start({ onStarted: () => onDocumentChange(change) }),
     onIdle: () => present(active),
     onReveal: (point) => view.reveal(pageAt(visible, point)),
+    onAdjacentPage: (page, direction) => {
+      for (let index = page + direction; index >= 0 && index < (visible?.pages.length ?? 0); index += direction) {
+        for (const { item } of rowsForPage(visible, index)) {
+          if (item.kind === ROW && !item.placeholder) return view.refresh(index);
+        }
+      }
+    },
     onControls,
   });
   const view = createPageWindow(container, makePage, editor.pinnedElement, () => {

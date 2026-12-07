@@ -65,6 +65,20 @@ async function select(row, start, end = start) {
   }, { start, end });
 }
 
+async function caret(page) {
+  return page.evaluate(() => {
+    const row = document.activeElement;
+    const selection = getSelection();
+    const prefix = document.createRange();
+    prefix.selectNodeContents(row);
+    prefix.setEnd(selection.focusNode, selection.focusOffset);
+    const position = document.createRange();
+    position.setStart(selection.focusNode, selection.focusOffset);
+    return { text: row.textContent, offset: prefix.toString().length,
+      page: Number(row.closest(".printed-page")?.dataset.pageNumber), x: position.getBoundingClientRect().left };
+  });
+}
+
 async function download(page) {
   const event = page.waitForEvent("download");
   await page.getByRole("button", { name: "保存", exact: true }).click();
@@ -83,6 +97,87 @@ function styleFixture() {
     <w:name w:val="独自の段落"/><w:rPr><w:i/></w:rPr></w:style></w:styles>`);
   return zipSync(contents);
 }
+
+test("B2 Chrome: vertical arrows retain the preferred column through short and empty lines", { timeout: 25_000 }, async (t) => {
+  const text = ["見出しから本文を読みます", "短い", "", "次の資料を確認します"];
+  const { page, errors } = await open(t, fixture(text.map(paragraph).join("")));
+  await select(page.locator(".doc-row").first(), 7);
+  for (const [key, line, offset] of [
+    ["ArrowDown", 1, 2], ["ArrowDown", 2, 0], ["ArrowDown", 3, 7],
+    ["ArrowUp", 2, 0], ["ArrowUp", 1, 2], ["ArrowUp", 0, 7],
+  ]) {
+    await page.keyboard.press(key);
+    const current = await caret(page);
+    assert.equal(current.text, text[line]);
+    assert.equal(current.offset, offset);
+  }
+  await page.keyboard.press("ArrowLeft");
+  for (let index = 0; index < 3; index += 1) await page.keyboard.press("ArrowDown");
+  assert.equal((await caret(page)).offset, 6);
+  await page.keyboard.insertText("挿入");
+  await settle(page);
+  assert.equal(await page.locator(".doc-row").last().textContent(), text[3].slice(0, 6) + "挿入" + text[3].slice(6));
+  assert.deepEqual(errors, []);
+});
+
+test("B2 Chrome: vertical movement uses rendered widths and complete graphemes", { timeout: 25_000 }, async (t) => {
+  const text = "iiiiiiii👩‍💻iiiiiiiiiiiiiiiiiii";
+  const wide = '<w:p><w:r><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="38"/></w:rPr><w:t>WWWWWWWW</w:t></w:r></w:p>';
+  const narrow = `<w:p><w:r><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="24"/></w:rPr><w:t>${text}</w:t></w:r></w:p>`;
+  const { page, errors } = await open(t, fixture(wide + narrow));
+  await select(page.locator(".doc-row").first(), 4);
+  const before = await caret(page);
+  await page.keyboard.press("ArrowDown");
+  const after = await caret(page);
+  assert.equal(after.text, text);
+  assert.ok(after.offset > before.offset, "The narrower run should fit more characters before the same X.");
+  assert.ok(Math.abs(after.x - before.x) <= 6, "The caret should be within one narrow character of the original X.");
+  const boundaries = [...new Intl.Segmenter("ja", { granularity: "grapheme" }).segment(text)].map(({ index }) => index);
+  assert.ok([...boundaries, text.length].includes(after.offset));
+  assert.deepEqual(errors, []);
+});
+
+test("B2 Chrome: moving down to a visual line's end stays on that wrapped line", { timeout: 25_000 }, async (t) => {
+  const { page, errors } = await open(t, fixture(paragraph("日本語字".repeat(40))));
+  const rows = page.locator(".doc-row");
+  const lines = await rows.allTextContents();
+  assert.ok(lines.length > 3);
+  assert.equal(lines[0].length, lines[1].length);
+  await select(rows.first(), lines[0].length);
+  await page.keyboard.press("ArrowDown");
+  assert.ok(await rows.nth(1).evaluate((row) => row === document.activeElement));
+  assert.equal((await caret(page)).offset, lines[1].length);
+  await page.keyboard.press("ArrowDown");
+  assert.ok(await rows.nth(2).evaluate((row) => row === document.activeElement));
+  await page.keyboard.press("ArrowUp");
+  assert.ok(await rows.nth(1).evaluate((row) => row === document.activeElement));
+  assert.deepEqual(errors, []);
+});
+
+test("B2 Chrome: vertical arrows and Shift selection reach an unmounted page past empty pages", { timeout: 25_000 }, async (t) => {
+  const opening = "最初のページの本文";
+  const closing = "最後のページの本文";
+  const breaks = '<w:br w:type="page"/>'.repeat(7);
+  const body = `<w:p><w:r><w:t>${opening}</w:t>${breaks}<w:t>${closing}</w:t></w:r></w:p>`;
+  const { page, errors } = await open(t, fixture(body));
+  const last = await pageCount(page);
+  assert.equal(last, 8);
+  assert.equal(await page.locator(`[data-page-number="${last}"]`).count(), 0);
+  await select(page.locator(".doc-row").first(), 4);
+  await page.keyboard.press("Shift+ArrowDown");
+  const end = await caret(page);
+  assert.deepEqual([end.page, end.text, end.offset], [last, closing, 4]);
+  const copied = await page.evaluate(() => {
+    const data = new DataTransfer();
+    document.activeElement.dispatchEvent(new ClipboardEvent("copy", { bubbles: true, cancelable: true, clipboardData: data }));
+    return data.getData("text/plain");
+  });
+  assert.equal(copied, opening.slice(4) + "\n".repeat(7) + closing.slice(0, 4));
+  await page.keyboard.press("Shift+ArrowUp");
+  const start = await caret(page);
+  assert.deepEqual([start.page, start.text, start.offset], [1, opening, 4]);
+  assert.deepEqual(errors, []);
+});
 
 test("B2 Chrome: formats part of one run, downloads the formatting, and keeps undo after save", { timeout: 30_000 }, async (t) => {
   const { page, errors } = await open(t, fixture(paragraph("前日本後")));
