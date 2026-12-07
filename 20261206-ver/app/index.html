@@ -1,0 +1,421 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>文書エディター</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="./editor.css">
+    <script type="module" src="./main.js"></script>
+  </head>
+  <body>
+    <header class="editor-header">
+      <div id="ribbon" class="ribbon">
+        <div class="ribbon-titlebar">
+          <h1><span class="ribbon-mark" aria-hidden="true">文</span>文書エディター</h1>
+          <p id="document-name" hidden></p>
+          <div class="ribbon-quick" role="group" aria-label="クイック操作">
+            <button id="new-document" type="button" disabled><span aria-hidden="true">＋</span>新規文書</button>
+            <button id="open-document" type="button" disabled><span aria-hidden="true">↗</span>ファイルを開く</button>
+            <button id="save-document" type="button" disabled><span aria-hidden="true">↓</span>保存</button>
+            <button type="button" data-edit="undo" title="元に戻す (Ctrl+Z)" aria-label="元に戻す" disabled>↶</button>
+            <button type="button" data-edit="redo" title="やり直す (Ctrl+Y)" aria-label="やり直す" disabled>↷</button>
+          </div>
+        </div>
+        <div class="ribbon-tabbar">
+          <div class="ribbon-tabs" role="tablist" aria-label="リボン">
+            <button type="button" role="tab" id="tab-file" aria-controls="ribbon-file" aria-selected="false" tabindex="-1">ファイル</button>
+            <button type="button" role="tab" id="tab-home" aria-controls="ribbon-home" aria-selected="true">ホーム</button>
+            <button type="button" role="tab" id="tab-insert" aria-controls="ribbon-insert" aria-selected="false" tabindex="-1">挿入</button>
+            <button type="button" role="tab" id="tab-design" aria-controls="ribbon-design" aria-selected="false" tabindex="-1">デザイン</button>
+            <button type="button" role="tab" id="tab-layout" aria-controls="ribbon-layout" aria-selected="false" tabindex="-1">レイアウト</button>
+            <button type="button" role="tab" id="tab-references" aria-controls="ribbon-references" aria-selected="false" tabindex="-1">参照設定</button>
+            <button type="button" role="tab" id="tab-mailings" aria-controls="ribbon-mailings" aria-selected="false" tabindex="-1">差し込み文書</button>
+            <button type="button" role="tab" id="tab-review" aria-controls="ribbon-review" aria-selected="false" tabindex="-1">校閲</button>
+            <button type="button" role="tab" id="tab-view" aria-controls="ribbon-view" aria-selected="false" tabindex="-1">表示</button>
+            <button type="button" role="tab" id="tab-help" aria-controls="ribbon-help" aria-selected="false" tabindex="-1">ヘルプ</button>
+            <button type="button" role="tab" id="tab-table-design" aria-controls="ribbon-table-design" aria-selected="false" tabindex="-1" data-context="table" hidden>テーブル デザイン</button>
+            <button type="button" role="tab" id="tab-table" aria-controls="ribbon-table" aria-selected="false" tabindex="-1" data-context="table" hidden>テーブル レイアウト</button>
+            <button type="button" role="tab" id="tab-picture" aria-controls="ribbon-picture" aria-selected="false" tabindex="-1" data-context="picture" hidden>図の形式</button>
+          </div>
+          <button id="ribbon-toggle" type="button" aria-controls="ribbon-panels" aria-expanded="true" title="リボンを折りたたむ" aria-label="リボンを折りたたむ"><span aria-hidden="true">⌃</span></button>
+        </div>
+        <div id="ribbon-panels" class="ribbon-panels">
+          <div class="ribbon-panel" id="ribbon-file" role="tabpanel" aria-labelledby="tab-file" hidden>
+            <div class="ribbon-group" role="group" aria-labelledby="ribbon-file-doc">
+              <div class="ribbon-commands">
+                <button class="ribbon-large" type="button" data-file-action="new-document" disabled><span aria-hidden="true">＋</span>空白の文書</button>
+                <button class="ribbon-large" type="button" data-file-action="open-document" disabled><span aria-hidden="true">↗</span>端末から開く</button>
+                <button class="ribbon-large" type="button" data-file-action="save-document" disabled><span aria-hidden="true">↓</span>DOCXを保存</button>
+                <button class="ribbon-large" type="button" disabled title="未実装"><span aria-hidden="true">▤</span>印刷</button>
+              </div>
+              <div class="ribbon-caption" id="ribbon-file-doc">文書</div>
+            </div>
+          </div>
+          <div class="ribbon-panel" id="ribbon-home" role="tabpanel" aria-labelledby="tab-home">
+            <div class="ribbon-group" role="group" aria-labelledby="ribbon-clipboard">
+              <div class="ribbon-commands">
+                <button class="ribbon-large" type="button" disabled title="ボタンは未実装。Ctrl+Vで貼り付け"><span aria-hidden="true">▣</span>貼り付け</button>
+                <div class="ribbon-stack">
+                  <button type="button" disabled title="ボタンは未実装。Ctrl+Xで切り取り">切り取り</button>
+                  <button type="button" disabled title="ボタンは未実装。Ctrl+Cでコピー">コピー</button>
+                </div>
+              </div>
+              <div class="ribbon-caption" id="ribbon-clipboard">クリップボード</div>
+            </div>
+            <div class="ribbon-group" role="group" aria-labelledby="ribbon-font">
+              <div class="ribbon-commands ribbon-stack">
+                <div class="ribbon-command-row">
+                  <button class="ribbon-field" type="button" disabled title="未実装">フォント <span aria-hidden="true">⌄</span></button>
+                  <button class="ribbon-field" type="button" disabled title="未実装">サイズ <span aria-hidden="true">⌄</span></button>
+                </div>
+                <div class="ribbon-command-row">
+                  <button class="ribbon-glyph" type="button" data-edit="bold" title="太字 (Ctrl+B)" aria-label="太字" disabled><b aria-hidden="true">B</b></button>
+                  <button class="ribbon-glyph" type="button" data-edit="italic" title="斜体 (Ctrl+I)" aria-label="斜体" disabled><i aria-hidden="true">I</i></button>
+                  <button class="ribbon-glyph" type="button" aria-label="下線" disabled title="未実装"><u aria-hidden="true">U</u></button>
+                  <button class="ribbon-glyph" type="button" aria-label="文字色" disabled title="未実装"><span aria-hidden="true">A</span></button>
+                </div>
+              </div>
+              <div class="ribbon-caption" id="ribbon-font">フォント</div>
+            </div>
+            <div class="ribbon-group" role="group" aria-labelledby="ribbon-paragraph">
+              <div class="ribbon-commands ribbon-stack">
+                <div class="ribbon-command-row">
+                  <button type="button" data-edit="bullet" disabled><span aria-hidden="true">≡</span> 箇条書き</button>
+                  <button type="button" disabled title="未実装">段落番号</button>
+                </div>
+                <div class="ribbon-command-row">
+                  <button type="button" disabled title="未実装">文字揃え</button>
+                  <button type="button" disabled title="未実装">行間</button>
+                </div>
+              </div>
+              <div class="ribbon-caption" id="ribbon-paragraph">段落</div>
+            </div>
+            <div class="ribbon-group" role="group" aria-labelledby="ribbon-style">
+              <div class="ribbon-commands">
+                <button class="ribbon-style-card" type="button" data-edit="heading" disabled><span aria-hidden="true">Aa</span>見出し1</button>
+                <div class="ribbon-stack">
+                  <select id="paragraph-style" aria-label="段落スタイル" disabled><option value="">既定</option></select>
+                  <button type="button" data-settings="style" title="段落スタイルの定義を編集" disabled>スタイル設定</button>
+                </div>
+              </div>
+              <div class="ribbon-caption" id="ribbon-style">スタイル</div>
+            </div>
+            <div class="ribbon-group" role="group" aria-labelledby="ribbon-search">
+              <div class="ribbon-commands ribbon-stack">
+                <button id="open-find" type="button" title="Ctrl+F" disabled>検索</button>
+                <button id="open-replace" type="button" title="Ctrl+H" disabled>置換</button>
+              </div>
+              <div class="ribbon-caption" id="ribbon-search">編集</div>
+            </div>
+          </div>
+          <div class="ribbon-panel" id="ribbon-insert" role="tabpanel" aria-labelledby="tab-insert" hidden>
+            <div class="ribbon-group" role="group" aria-labelledby="ribbon-insert-pages">
+              <div class="ribbon-commands"><button class="ribbon-large" type="button" disabled title="未実装"><span aria-hidden="true">↵</span>ページ区切り</button></div>
+              <div class="ribbon-caption" id="ribbon-insert-pages">ページ</div>
+            </div>
+            <div class="ribbon-group" role="group" aria-labelledby="ribbon-insert-table">
+              <div class="ribbon-commands"><button class="ribbon-large" type="button" data-table-command="insert" disabled><span aria-hidden="true">▦</span>表を挿入</button></div>
+              <div class="ribbon-caption" id="ribbon-insert-table">表</div>
+            </div>
+            <div class="ribbon-group" role="group" aria-labelledby="ribbon-insert-pic">
+              <div class="ribbon-commands">
+                <button class="ribbon-large" id="insert-picture" type="button" disabled><span aria-hidden="true">▧</span>画像を挿入</button>
+                <button class="ribbon-large" type="button" disabled title="未実装"><span aria-hidden="true">◇</span>図形</button>
+              </div>
+              <div class="ribbon-caption" id="ribbon-insert-pic">図</div>
+            </div>
+            <div class="ribbon-group" role="group" aria-labelledby="ribbon-insert-page-areas">
+              <div class="ribbon-commands">
+                <button class="ribbon-large" type="button" data-settings="header" disabled><span aria-hidden="true">⊤</span>ヘッダー</button>
+                <button class="ribbon-large" type="button" data-settings="footer" disabled><span aria-hidden="true">⊥</span>フッター</button>
+              </div>
+              <div class="ribbon-caption" id="ribbon-insert-page-areas">ヘッダーとフッター</div>
+            </div>
+          </div>
+          <div class="ribbon-panel" id="ribbon-design" role="tabpanel" aria-labelledby="tab-design" hidden>
+            <div class="ribbon-group" role="group" aria-labelledby="ribbon-design-title">
+              <div class="ribbon-commands">
+                <button class="ribbon-large" type="button" disabled title="未実装"><span aria-hidden="true">◫</span>テーマ</button>
+                <button class="ribbon-large" type="button" disabled title="未実装"><span aria-hidden="true">◈</span>配色</button>
+                <button class="ribbon-large" type="button" disabled title="未実装"><span aria-hidden="true">▣</span>ページ罫線</button>
+              </div>
+              <div class="ribbon-caption" id="ribbon-design-title">文書デザイン</div>
+            </div>
+          </div>
+          <div class="ribbon-panel" id="ribbon-layout" role="tabpanel" aria-labelledby="tab-layout" hidden>
+            <div class="ribbon-group" role="group" aria-labelledby="ribbon-geometry">
+              <div class="ribbon-commands">
+                <button class="ribbon-large" type="button" data-settings="section" disabled><span aria-hidden="true">▣</span>用紙と余白</button>
+                <button class="ribbon-large" type="button" id="open-settings" data-settings="all" disabled><span aria-hidden="true">↔</span>文書設定</button>
+              </div>
+              <div class="ribbon-caption" id="ribbon-geometry">ページ設定</div>
+            </div>
+            <div class="ribbon-group" role="group" aria-labelledby="ribbon-layout-paragraph">
+              <div class="ribbon-commands ribbon-stack">
+                <button type="button" data-settings="paragraph" disabled>段落の改ページ</button>
+                <button type="button" disabled title="未実装">インデントと間隔</button>
+              </div>
+              <div class="ribbon-caption" id="ribbon-layout-paragraph">段落</div>
+            </div>
+          </div>
+          <div class="ribbon-panel" id="ribbon-references" role="tabpanel" aria-labelledby="tab-references" hidden>
+            <div class="ribbon-group" role="group" aria-labelledby="ribbon-references-index">
+              <div class="ribbon-commands"><button class="ribbon-large" type="button" disabled title="未実装"><span aria-hidden="true">☰</span>目次</button></div>
+              <div class="ribbon-caption" id="ribbon-references-index">目次</div>
+            </div>
+            <div class="ribbon-group" role="group" aria-labelledby="ribbon-footnotes">
+              <div class="ribbon-commands">
+                <button class="ribbon-large" type="button" data-settings="note" disabled><span aria-hidden="true">¹</span>脚注</button>
+                <button class="ribbon-large" type="button" disabled title="未実装"><span aria-hidden="true">²</span>文末脚注</button>
+              </div>
+              <div class="ribbon-caption" id="ribbon-footnotes">脚注</div>
+            </div>
+          </div>
+          <div class="ribbon-panel" id="ribbon-mailings" role="tabpanel" aria-labelledby="tab-mailings" hidden>
+            <div class="ribbon-group" role="group" aria-labelledby="ribbon-mailings-title">
+              <div class="ribbon-commands">
+                <button class="ribbon-large" type="button" disabled title="未実装"><span aria-hidden="true">✉</span>封筒</button>
+                <button class="ribbon-large" type="button" disabled title="未実装"><span aria-hidden="true">▱</span>ラベル</button>
+                <button class="ribbon-large" type="button" disabled title="未実装"><span aria-hidden="true">↪</span>差し込み印刷</button>
+              </div>
+              <div class="ribbon-caption" id="ribbon-mailings-title">差し込み文書</div>
+            </div>
+          </div>
+          <div class="ribbon-panel" id="ribbon-review" role="tabpanel" aria-labelledby="tab-review" hidden>
+            <div class="ribbon-group" role="group" aria-labelledby="ribbon-review-proof">
+              <div class="ribbon-commands"><button class="ribbon-large" type="button" disabled title="未実装"><span aria-hidden="true">✓</span>スペルチェック</button></div>
+              <div class="ribbon-caption" id="ribbon-review-proof">文章校正</div>
+            </div>
+            <div class="ribbon-group" role="group" aria-labelledby="ribbon-review-comments">
+              <div class="ribbon-commands">
+                <button class="ribbon-large" id="open-review" type="button" aria-controls="review-panel" aria-expanded="false" disabled><span aria-hidden="true">▢</span>レビュー</button>
+              </div>
+              <div class="ribbon-caption" id="ribbon-review-comments">コメントと変更履歴</div>
+            </div>
+          </div>
+          <div class="ribbon-panel" id="ribbon-view" role="tabpanel" aria-labelledby="tab-view" hidden>
+            <div class="ribbon-group" role="group" aria-labelledby="ribbon-view-title">
+              <div class="ribbon-commands">
+                <button class="ribbon-large" type="button" disabled title="未実装"><span aria-hidden="true">◎</span>ズーム</button>
+                <button class="ribbon-large" type="button" disabled title="未実装"><span aria-hidden="true">▥</span>ナビゲーション</button>
+              </div>
+              <div class="ribbon-caption" id="ribbon-view-title">文書の表示</div>
+            </div>
+          </div>
+          <div class="ribbon-panel" id="ribbon-help" role="tabpanel" aria-labelledby="tab-help" hidden>
+            <div class="ribbon-group" role="group" aria-labelledby="ribbon-help-title">
+              <div class="ribbon-commands"><button class="ribbon-large" type="button" disabled title="未実装"><span aria-hidden="true">?</span>ヘルプ</button></div>
+              <div class="ribbon-caption" id="ribbon-help-title">サポート</div>
+            </div>
+          </div>
+          <div class="ribbon-panel" id="ribbon-table-design" role="tabpanel" aria-labelledby="tab-table-design" hidden>
+            <div class="ribbon-group" role="group" aria-labelledby="ribbon-table-style">
+              <div class="ribbon-commands">
+                <button class="ribbon-large" type="button" disabled title="未実装"><span aria-hidden="true">▥</span>表のスタイル</button>
+                <button class="ribbon-large" type="button" disabled title="未実装"><span aria-hidden="true">◩</span>網かけ</button>
+                <button class="ribbon-large" type="button" disabled title="未実装"><span aria-hidden="true">▦</span>罫線</button>
+              </div>
+              <div class="ribbon-caption" id="ribbon-table-style">表の書式</div>
+            </div>
+          </div>
+          <div class="ribbon-panel" id="ribbon-table" role="tabpanel" aria-labelledby="tab-table" hidden>
+            <div class="ribbon-group" role="group" aria-labelledby="ribbon-table-cells">
+              <div class="ribbon-commands">
+                <button class="ribbon-large" type="button" data-table-command="cell" disabled><span aria-hidden="true">▦</span>セルを編集</button>
+                <button class="ribbon-large" type="button" disabled title="未実装"><span aria-hidden="true">◫</span>セルの結合</button>
+              </div>
+              <div class="ribbon-caption" id="ribbon-table-cells">セル</div>
+            </div>
+            <div class="ribbon-group" role="group" aria-labelledby="ribbon-table-grid">
+              <div class="ribbon-commands ribbon-stack">
+                <div class="ribbon-command-row">
+                  <button type="button" data-table-command="row-add" disabled>行を追加</button>
+                  <button type="button" data-table-command="row-remove" disabled>行を削除</button>
+                </div>
+                <div class="ribbon-command-row">
+                  <button type="button" data-table-command="column-add" disabled>列を追加</button>
+                  <button type="button" data-table-command="column-remove" disabled>列を削除</button>
+                </div>
+              </div>
+              <div class="ribbon-caption" id="ribbon-table-grid">行と列</div>
+            </div>
+            <div class="ribbon-group" role="group" aria-labelledby="ribbon-table-breaks">
+              <div class="ribbon-commands ribbon-stack">
+                <button type="button" data-table-command="repeat" aria-pressed="false" disabled>見出し行を繰り返す</button>
+                <button type="button" data-table-command="split" aria-pressed="false" disabled>行の分割を禁止</button>
+              </div>
+              <div class="ribbon-caption" id="ribbon-table-breaks">改ページ</div>
+            </div>
+          </div>
+          <div class="ribbon-panel" id="ribbon-picture" role="tabpanel" aria-labelledby="tab-picture" hidden>
+            <div class="ribbon-group" role="group" aria-labelledby="ribbon-pic-layout">
+              <div class="ribbon-commands">
+                <button class="ribbon-large" id="size-picture" type="button" disabled><span aria-hidden="true">↔</span>画像サイズ</button>
+                <label class="ribbon-stack">画像の折り返し
+                  <select id="picture-wrap" disabled>
+                    <option value="inline">行内</option><option value="wrapSquare">四角形</option>
+                    <option value="wrapTopAndBottom">上下</option><option value="wrapNone">前面</option>
+                  </select>
+                </label>
+              </div>
+              <div class="ribbon-caption" id="ribbon-pic-layout">サイズと配置</div>
+            </div>
+            <div class="ribbon-group" role="group" aria-labelledby="ribbon-pic-edit">
+              <div class="ribbon-commands">
+                <button class="ribbon-large" type="button" disabled title="未実装"><span aria-hidden="true">┌</span>トリミング</button>
+                <button class="ribbon-large" id="remove-picture" type="button" disabled><span aria-hidden="true">×</span>画像を削除</button>
+              </div>
+              <div class="ribbon-caption" id="ribbon-pic-edit">画像の編集</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <input id="document-file" type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
+      <input id="picture-file" type="file" accept="image/png,image/jpeg,image/gif,image/bmp,image/webp" hidden>
+      <div id="review-panel" role="region" aria-label="レビュー" hidden>
+        <div class="review-actions">
+          <label>作成者名 <input id="review-author" type="text" maxlength="80"></label>
+          <label><input id="review-track" type="checkbox"> 変更の記録</label>
+          <button id="add-comment" type="button">コメントを追加</button>
+        </div>
+        <ul id="review-records" aria-label="コメントと変更履歴"></ul>
+      </div>
+      <div id="search-panel" role="search" aria-label="本文検索" hidden>
+        <label>検索する文字列 <input id="search-query" type="search" autocomplete="off" spellcheck="false"></label>
+        <button id="search-previous" type="button">前へ</button>
+        <button id="search-next" type="button">次へ</button>
+        <button id="search-close" type="button" title="Esc">閉じる</button>
+        <details id="search-options">
+          <summary>検索オプション</summary>
+          <label><input type="checkbox" id="search-ignore-case"> 大文字・小文字を区別しない</label>
+          <label><input type="checkbox" id="search-ignore-width"> 全角・半角を区別しない</label>
+          <label><input type="checkbox" id="search-wildcards"> ワイルドカード</label>
+        </details>
+        <div id="replace-fields" hidden>
+          <label>置換後の文字列 <input id="replace-value" type="text" autocomplete="off" spellcheck="false"></label>
+          <button id="replace-current" type="button">1件置換</button>
+          <button id="replace-all" type="button">すべて置換</button>
+        </div>
+        <div class="search-status" aria-live="polite"><span id="search-count"></span> <span id="replace-count"></span></div>
+      </div>
+    </header>
+    <main data-state="starting">
+      <p role="status">起動中…</p>
+      <p id="layout-status" aria-live="polite"></p>
+      <div id="pages">
+        <section class="paper" aria-label="文書ページ" hidden></section>
+      </div>
+    </main>
+    <dialog id="name-dialog" aria-labelledby="name-title">
+      <form method="dialog">
+        <h2 id="name-title">新規文書</h2>
+        <label>文書名 <input id="new-name" type="text" value="無題" maxlength="180" required></label>
+        <div class="dialog-actions">
+          <button type="submit" value="create">作成</button>
+          <button type="submit" value="cancel" formnovalidate>キャンセル</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="unsaved-dialog" aria-labelledby="unsaved-title">
+      <form method="dialog">
+        <h2 id="unsaved-title">未保存の変更</h2>
+        <p id="unsaved-message"></p>
+        <div class="dialog-actions">
+          <button type="submit" value="save">ダウンロードして開く</button>
+          <button type="submit" value="discard">変更を破棄して開く</button>
+          <button type="submit" value="cancel" autofocus>キャンセル</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="table-dialog" aria-labelledby="table-title">
+      <form method="dialog">
+        <h2 id="table-title">表を挿入</h2>
+        <label>行数 <input id="table-rows" type="number" min="1" max="50" value="2" required></label>
+        <label>列数 <input id="table-columns" type="number" min="1" max="30" value="2" required></label>
+        <div class="dialog-actions">
+          <button type="submit" value="insert">挿入</button>
+          <button type="submit" value="cancel" formnovalidate>キャンセル</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="cell-dialog" aria-labelledby="cell-title">
+      <form method="dialog">
+        <h2 id="cell-title">セルを編集</h2>
+        <label>セルの本文 <textarea id="cell-text" rows="5"></textarea></label>
+        <div class="dialog-actions">
+          <button type="submit" value="apply">適用</button>
+          <button type="submit" value="cancel">キャンセル</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="picture-dialog" aria-labelledby="picture-title">
+      <form method="dialog">
+        <h2 id="picture-title">画像サイズ</h2>
+        <label>幅 (px) <input id="picture-width" type="number" min="1" step="any" required></label>
+        <label>高さ (px) <input id="picture-height" type="number" min="1" step="any" required></label>
+        <div class="dialog-actions">
+          <button type="submit" value="apply">サイズを適用</button>
+          <button type="submit" value="cancel" formnovalidate>キャンセル</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="comment-dialog" aria-labelledby="comment-title">
+      <form method="dialog">
+        <h2 id="comment-title">コメント</h2>
+        <label>コメント本文 <textarea id="comment-text" rows="4" required></textarea></label>
+        <div class="dialog-actions">
+          <button type="submit" value="apply">追加</button>
+          <button type="submit" value="cancel" formnovalidate>キャンセル</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="settings-dialog" aria-labelledby="settings-title">
+      <form method="dialog">
+        <h2 id="settings-title">文書設定</h2>
+        <fieldset data-settings-group="style">
+          <legend>段落スタイル</legend>
+          <label>定義 <select id="settings-style"></select></label>
+          <label>文字サイズ (pt) <input id="settings-font-size" type="number" min="1" max="1638" step="0.5" required></label>
+          <button type="submit" value="style" formnovalidate>スタイルを更新</button>
+        </fieldset>
+        <fieldset data-settings-group="paragraph">
+          <legend>段落の改ページ</legend>
+          <label><input type="checkbox" data-paragraph="pageBreakBefore"> 段落の前で改ページ</label>
+          <label><input type="checkbox" data-paragraph="keepWithNext"> 次の段落と分離しない</label>
+          <label><input type="checkbox" data-paragraph="keepLines"> 段落を分割しない</label>
+          <label><input type="checkbox" data-paragraph="widowControl"> 孤立行を防ぐ</label>
+          <button type="submit" value="paragraph" formnovalidate>段落設定を更新</button>
+        </fieldset>
+        <fieldset data-settings-group="section">
+          <legend>用紙と余白</legend>
+          <label>対象セクション <select id="settings-section"></select></label>
+          <div class="section-dimensions">
+            <label>用紙幅 (pt) <input type="number" min="1" step="any" data-section="width" required></label>
+            <label>用紙高さ (pt) <input type="number" min="1" step="any" data-section="height" required></label>
+            <label>上余白 (pt) <input type="number" min="0" step="any" data-section="top" required></label>
+            <label>右余白 (pt) <input type="number" min="0" step="any" data-section="right" required></label>
+            <label>下余白 (pt) <input type="number" min="0" step="any" data-section="bottom" required></label>
+            <label>左余白 (pt) <input type="number" min="0" step="any" data-section="left" required></label>
+          </div>
+          <button type="submit" value="section" formnovalidate>用紙設定を更新</button>
+        </fieldset>
+        <fieldset data-settings-group="header footer">
+          <legend>ヘッダーとフッター</legend>
+          <p><code>{PAGE}</code> はページ番号、<code>{NUMPAGES}</code> は総ページ数になります。</p>
+          <label>ヘッダー本文 <textarea id="settings-header" rows="2"></textarea></label>
+          <button type="submit" value="header" formnovalidate>ヘッダーを更新</button>
+          <label>フッター本文 <textarea id="settings-footer" rows="2"></textarea></label>
+          <button type="submit" value="footer" formnovalidate>フッターを更新</button>
+        </fieldset>
+        <fieldset data-settings-group="note">
+          <legend>脚注</legend>
+          <label>対象の脚注 <select id="settings-note"></select></label>
+          <label>脚注本文 <textarea id="settings-note-text" rows="2"></textarea></label>
+          <button type="submit" value="note" formnovalidate>脚注を保存</button>
+        </fieldset>
+        <div class="dialog-actions"><button type="submit" value="cancel" formnovalidate>閉じる</button></div>
+      </form>
+    </dialog>
+  </body>
+</html>

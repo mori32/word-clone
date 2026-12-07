@@ -1,0 +1,41 @@
+{
+  "name": "word-clone",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test:a1": "node --test tests/a1-startup.test.mjs",
+    "test:a2": "node --test tests/a2-word-layout.test.mjs",
+    "test:a3": "node --test tests/a3-open-docx.test.mjs",
+    "test:a4": "node --test tests/a4-pagination.test.mjs",
+    "test:a5": "node --test --test-concurrency=1 tests/a5-text-edit.test.mjs tests/a5-ime.test.mjs",
+    "test:a6": "node --test tests/a6-save.test.mjs",
+    "test:a7": "node --test tests/a7-roundtrip.test.mjs",
+    "test:b1": "node --test tests/b1-pagination.test.mjs",
+    "test:b2": "node --test --test-concurrency=1 tests/b2-text-edit.test.mjs tests/b2-editor.test.mjs",
+    "test:b3": "node --test --test-concurrency=1 tests/b3-text-search.test.mjs tests/b3-search.test.mjs",
+    "test:b4": "node --test tests/b4-clipboard.test.mjs",
+    "test:b5": "node --test tests/b5-layout.test.mjs",
+    "test:b6": "node --test tests/b6-page-notes.test.mjs",
+    "test:b7": "node --test tests/b7-objects.test.mjs",
+    "test:b8": "node --test tests/b8-review.test.mjs",
+    "test:b9": "node --test tests/b9-documents.test.mjs",
+    "test:b10": "node --test tests/b10-long-document.test.mjs",
+    "test:c1": "node --test tests/c1-tables.test.mjs",
+    "test:c2": "node --test tests/c2-pictures.test.mjs",
+    "test:c3": "node --test tests/c3-review-tools.test.mjs",
+    "test:c4": "node --test tests/c4-settings.test.mjs",
+    "test:c5": "node --test tests/c5-search-options.test.mjs",
+    "test:c6": "node --test tests/c6-offline.test.mjs",
+    "test:c7": "node --test --test-concurrency=1 tests/c7-table-grid.test.mjs tests/c7-release-check.test.mjs",
+    "test:d": "node --test tests/d-ribbon.test.mjs"
+  },
+  "dependencies": {
+    "fflate": "0.8.3"
+  },
+  "devDependencies": {
+    "playwright": "1.62.1",
+    "typescript": "5.9.3"
+  }
+}
