@@ -117,6 +117,7 @@ export function createPageWindow(container, renderPage, pinnedElement, onRefresh
       next = mounted.get(index);
     }
     onRefresh();
+    return mounted.get(extra);
   }
 
   function reveal(index) {
